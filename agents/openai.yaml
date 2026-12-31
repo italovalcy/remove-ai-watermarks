@@ -1,0 +1,4 @@
+interface:
+  display_name: "Remove AI Watermarks"
+  short_description: "Revise PT-BR and English prose using personal style profiles"
+  default_prompt: "Use $remove-ai-watermarks to review my text and preserve its technical details."
