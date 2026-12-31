@@ -23,6 +23,6 @@ Avoid treating metrics as exact. Separate languages and genres manually.
 Do not infer authorship from author order. Request author-selected sections for
 ambiguous coauthored material. Flag AI-assisted samples for separate review.
 
-No OCR. A blank or image-only page aborts import, as do unreadable PDFs or
+No OCR. Pages without text are skipped and listed in warnings. Check them for scans. Import stops for wholly textless PDFs, unreadable PDFs or
 missing requested sections. Isolate the affected file and use an authorized
 searchable copy. Continue with references/profile.md after checking the corpus.

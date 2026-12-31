@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from scripts.academic_pdf import extract
@@ -32,6 +33,24 @@ def generate(path, pages):
     pdf += ''.join(f'{n:010d} 00000 n \n' for n in offsets)
     pdf += f'trailer\n<< /Size {len(objects)+1} /Root 1 0 R >>\nstartxref\n{pos}\n%%EOF\n'
     path.write_bytes(pdf.encode('cp1252'))
+
+
+class PopplerOutput(unittest.TestCase):
+    @patch('scripts.academic_pdf.subprocess.run')
+    def test_invalid_xml_glyph(self, run):
+        lines = ['I. I NTRODUCTION', 'A rede\x02local funciona.', 'R EFERENCES', 'Ignore me.']
+        body = ''.join(f'<line xMin="40" yMin="{100+i*20}" xMax="200"><word>{s}</word></line>'
+                       for i,s in enumerate(lines))
+        run.return_value.returncode = 0
+        run.return_value.stdout = f'<doc><page width="600" height="800"><block>{body}</block></page></doc>'.encode()
+        text, report = extract(Path('fixture.pdf'))
+        self.assertIn('A rede local funciona.', text)
+        self.assertNotIn('Ignore me', text)
+        self.assertEqual(report['sections'], ['introduction'])
+        self.assertIn('Replaced 1', report['warnings'][0])
+        run.return_value.stdout = b'<doc><broken></doc>'
+        with self.assertRaisesRegex(ValueError, 'malformed layout'):
+            extract(Path('fixture.pdf'))
 
 
 @unittest.skipUnless(shutil.which('pdftotext'), 'Poppler optional')
@@ -75,6 +94,17 @@ class PDF(unittest.TestCase):
         self.assertIn('Second paragraph.', text)
         side.write_text('{"include_sections":["Missing"]}')
         with self.assertRaisesRegex(ValueError, 'missing'):
+            extract(self.path)
+
+    def test_mixed_pages(self):
+        generate(self.path, [[(40,700,'Resumo: Texto inicial.')], [],
+                             [(40,670,'Outra pagina com texto.')], []])
+        text, report = extract(self.path)
+        self.assertIn('Texto inicial.', text)
+        self.assertIn('Outra pagina', text)
+        self.assertIn('2, 4', report['warnings'][0])
+        generate(self.path, [[], []])
+        with self.assertRaisesRegex(ValueError, 'no extractable text'):
             extract(self.path)
 
     def test_invalid(self):

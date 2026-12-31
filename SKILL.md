@@ -11,10 +11,22 @@ For PDF samples in learn-style, follow references/academic-extraction.md first. 
 The host model performs editorial work. For local-only requests use only the script
 on the user's machine and explain why model review is separate.
 
-Accept a natural language request or a mode with --language pt-BR|en,
+Accept a natural language request or a mode with --language auto|pt-BR|en,
 --genre general|academic|technical|professional|educational|informal,
 --profile personal|default, --intensity light|moderate|strong and --diff.
-Infer language and genre from the document. Default to moderate.
+Default to --language auto, --genre academic and --intensity moderate.
+Explicit flags or preferences in the request override their respective defaults.
+Never infer a different genre from the subject matter, filename or format.
+
+In auto mode identify pt-BR or en separately for each document from the prose
+being edited, independent of the request language. Ignore code, references,
+acronyms and isolated foreign terms. Preserve the language of each passage.
+For bilingual documents, route distinct sections (e.g. Resumo and Abstract)
+to their own language profiles. Keep learning samples separate by language.
+If the language cannot be determined reliably, ask before choosing a profile.
+Resolve auto before loading profiles. By default use pt-BR/academic.md or
+en/academic.md under the profile root specified in references/profile.md.
+These options are interpreted by the agent, never passed to review.py.
 Use humanize for unspecified prose revision. For an ambiguous watermark request
 audit first. Never assert AI authorship or guaranteed statistical watermark removal.
 

@@ -18,12 +18,15 @@ KNOWN = START | STOP | SKIP | {
     'results', 'resultados', 'conclusion', 'conclusions', 'conclusão',
     'conclusões', 'background', 'future work', 'experimental evaluation',
     'architecture', 'proposed architecture', 'evaluation', 'methods'}
-NUMBER = re.compile(r'^(?:[IVXLCDM]+[.)]?|\d+(?:\.\d+)*[.)]?|[A-Z][.)])\s+')
+NUMBER = re.compile(r'^(?:(?:[IVX]+[.)]?|[LCDM]+[.)])|\d+(?:\.\d+)*[.)]?|[A-Z][.)])\s+')
 INLINE = re.compile(r'^(abstract|resumo|keywords|index terms|palavras-chave)\s*[:.—–-]+\s*(.*)', re.I)
 
 
 def key(s):
-    return NUMBER.sub('', s.strip()).casefold().rstrip('.:')
+    title = NUMBER.sub('', s.strip())
+    # IEEE small caps often separate the initial capital from the word.
+    title = re.sub(r'\b([A-Z]) (?=[A-Z]{2,}\b)', r'\1', title)
+    return title.casefold().rstrip('.:')
 
 
 def layout(path):
@@ -37,7 +40,11 @@ def layout(path):
     if proc.returncode:
         raise ValueError(f'{path.name}: cannot read PDF (encrypted or damaged?)')
     try:
-        doc = ET.fromstring(proc.stdout)
+        # Poppler may emit literal C0 control glyphs forbidden by XML 1.0.
+        # Preserve tabs, CR, LF and valid Unicode. Keep structural errors visible.
+        xml, count = re.subn(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]',
+                             ' ', proc.stdout.decode('utf-8'))
+        doc = ET.fromstring(xml)
     except ET.ParseError as exc:
         raise ValueError(f'{path.name}: malformed layout: {exc}')
     pages = []
@@ -51,12 +58,10 @@ def layout(path):
                     continue
                 x, y, right = (float(line.get(k)) for k in ('xMin','yMin','xMax'))
                 rows.append((y/h, x/w, right/w, i, unicodedata.normalize('NFC', s)))
-        if not rows:
-            raise ValueError(f'{path.name}: page {len(pages)+1} lacks text. Check OCR or blank pages.')
         pages.append(rows)
-    if not pages:
-        raise ValueError(f'{path.name}: no pages')
-    return pages
+    if not any(pages):
+        raise ValueError(f'{path.name}: no extractable text on any page. Check OCR or blank pages.')
+    return pages, count
 
 
 def ordered(rows):
@@ -98,11 +103,16 @@ def extract(path):
     meta = metadata(path)
     include, exclude = ({key(s) for s in meta.get(k, [])}
                         for k in ('include_sections','exclude_sections'))
-    pages = layout(path)
+    pages, count = layout(path)
     def margin(r):
         return r[0] < .085 or r[0] > .91
     repeats = Counter(s for page in pages for s in {r[4] for r in page if margin(r)})
     sections, warnings = [], []
+    skipped = [str(i) for i, rows in enumerate(pages, 1) if not rows]
+    if skipped:
+        warnings.append('Skipped pages without extractable text (blank or need OCR): ' + ', '.join(skipped))
+    if count:
+        warnings.append(f'Replaced {count} XML-invalid character(s) in Poppler output')
     current = parent = ''
     last = None
     for n, page in enumerate(pages):
@@ -113,7 +123,8 @@ def extract(path):
                 continue
             inline = INLINE.match(s)
             name = key(inline[1] if inline else s)
-            numbered = NUMBER.match(s) and len(s.split()) <= 12 and not s.endswith(('.',',',';'))
+            numbered = (re.match(r'^(?:(?:[IVX]+[.)]?|[LCDM]+[.)])|\d+(?:\.\d+)*[.)]|[A-Z][.)])\s+[A-ZÀ-Ý]', s)
+                        and len(s.split()) <= 12 and not s.endswith(('.',',',';')))
             if inline or name in KNOWN | include | exclude or numbered:
                 if name in STOP:
                     return finish(path, sections, include, exclude, warnings, meta)
