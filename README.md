@@ -1,4 +1,4 @@
-# remove-ai-watermarks 1.0
+# remove-ai-watermarks 1.1
 
 Skill editorial para português brasileiro e inglês. Trabalha com TXT, Markdown,
 RST e LaTeX em UTF-8. Python 3.9+ e biblioteca padrão. Sem Docker, servidor ou
@@ -51,5 +51,45 @@ Pode haver falsos positivos e omissões. Os comandos de estilo calculam métrica
 aproximadas sobre texto corrido, sem recursão. O diff pode conter dados privados.
 
 A revisão semântica, o perfil qualitativo e a inspeção de metadados textuais
-são tarefas do agente descritas em SKILL.md. Não há detector de autoria,
-garantia de remoção de marcas estatísticas ou suporte a documentos binários.
+são tarefas do agente descritas em SKILL.md. Para PDFs acadêmicos consulte a seção seguinte. Não há detector de autoria,
+garantia de remoção de marcas estatísticas ou edição de documentos binários.
+
+## Artigos em PDF (1.1)
+
+Para aprender estilo, instale apenas o Poppler se faltar pdftotext
+(macOS: brew install poppler, Debian: apt install poppler-utils).
+Não exige bibliotecas Python externas. A extração é local e não altera os PDFs.
+
+~~~sh
+python3 scripts/review.py learn-style --input ~/Documents/writing-samples/pdf/en \
+  --corpus-dir ~/Documents/corpus-en-v1 -o ~/Documents/metricas-en-v1.json
+~~~
+
+Aceita também um PDF individual. A pasta de saída e o relatório devem ser novos.
+Sem --corpus-dir a extração ocorre em memória. A pasta de entrada é lida sem
+recursão e pode misturar formatos. Não guarde nela cópias convertidas dos artigos.
+O relatório inclui os nomes dos PDFs e as seções selecionadas. Guarde-o em local privado.
+
+Para selecionar sua contribuição em paper.pdf, crie paper.json ao lado dele:
+
+~~~json
+{
+  "language": "en",
+  "genre": "academic",
+  "year": 2019,
+  "authorship": "coauthored",
+  "ai_assisted": false,
+  "include_sections": ["Introduction", "Implementation"],
+  "exclude_sections": ["Background"]
+}
+~~~
+
+Somente include_sections e exclude_sections filtram o conteúdo. Os demais
+campos são informativos. Seções solicitadas ausentes interrompem a análise.
+Revise o Markdown exportado antes de aceitar um perfil. Para usar o agente:
+
+~~~text
+$remove-ai-watermarks learn-style --language en --genre academic --input ~/Documents/writing-samples/pdf/en
+~~~
+
+Veja [limitações e conferência](references/academic-extraction.md).

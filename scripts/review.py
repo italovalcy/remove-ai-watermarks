@@ -86,10 +86,11 @@ def validate(before, after):
         errors.append('empty output')
     return errors
 
-def measure(files):
+def measure(files, documents=None):
     sentences, paragraphs, starts = [], [], Counter()
     for path in files:
-        prose = ''.join('\n' if lock else line for line, lock in lines(read(path)))
+        raw = documents[path] if documents and path in documents else read(path)
+        prose = ''.join('\n' if lock else line for line, lock in lines(raw))
         for para in re.split(r'\n\s*\n', prose):
             sizes = []
             for part in re.split(r'(?<=[.!?])\s+', para.strip()):
@@ -112,16 +113,42 @@ def measure(files):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('action', choices=['audit','clean','validate','learn-style','update-style'])
-    p.add_argument('source', type=Path)
+    p.add_argument('source', type=Path, nargs='?')
+    p.add_argument('--input', type=Path)
+    p.add_argument('--corpus-dir', type=Path, help='New folder for extracted PDF Markdown')
     p.add_argument('revision', type=Path, nargs='?')
     p.add_argument('-o','--output', type=Path)
     p.add_argument('--diff', action='store_true')
     a = p.parse_args()
+    if bool(a.source) == bool(a.input):
+        p.error('Provide one source, by position or --input')
+    a.source = a.source or a.input
+    if a.corpus_dir and a.action != 'learn-style':
+        p.error('--corpus-dir requires learn-style')
     if a.action == 'learn-style':
         files = [a.source] if a.source.is_file() else sorted(
             f for f in a.source.iterdir() if f.is_file() and not f.is_symlink()
-            and f.suffix.lower() in FORMATS and not f.name.startswith('.'))
-        result = measure(files)
+            and f.suffix.lower() in FORMATS | {'.pdf'} and not f.name.startswith('.'))
+        documents, reports = {}, []
+        for path in files:
+            if path.suffix.lower() == '.pdf':
+                if __package__:
+                    from .academic_pdf import extract
+                else:
+                    from academic_pdf import extract
+                content, report = extract(path)
+                measure([path], {path:content})
+                documents[path] = content
+                reports.append(report)
+        result = measure(files, documents)
+        if reports:
+            result['pdf_imports'] = reports
+        if a.corpus_dir:
+            if not documents:
+                p.error('No PDFs to export')
+            a.corpus_dir.mkdir(mode=0o700)
+            for i, (path, content) in enumerate(documents.items(), 1):
+                save(a.corpus_dir / f'{i:04d}-{path.stem}.md', content)
     else:
         s = read(a.source)
         if a.action == 'audit':
